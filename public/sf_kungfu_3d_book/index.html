@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>I Know Kung Fu — SF 영화 × 미래 기술 3D 입체 팝업북</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #1C1713;
+    font-family: "NanumSquareNeo", "NanumSquareNeoOTF", "Apple SD Gothic Neo", -apple-system, sans-serif;
+    color: #F6F2EB;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #canvas-wrap { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Minimal Top Bar (Zero Obstruction) */
+  .top-hud {
+    position: fixed; top: 14px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    pointer-events: none; z-index: 20;
+  }
+  .brand-pill, .top-actions {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .brand-pill {
+    background: rgba(22, 32, 50, 0.84);
+    border: 1px solid rgba(197, 155, 73, 0.55);
+    backdrop-filter: blur(10px);
+    padding: 8px 14px; border-radius: 999px;
+    font-size: 13px; font-weight: 800; letter-spacing: 0.02em;
+    color: #F6F2EB;
+  }
+  .brand-pill span { color: #D4AF6A; margin-right: 6px; }
+
+  .hud-btn {
+    background: rgba(22, 32, 50, 0.84);
+    border: 1px solid rgba(197, 155, 73, 0.48);
+    backdrop-filter: blur(10px);
+    color: #F6F2EB;
+    padding: 8px 13px; border-radius: 999px;
+    font-size: 12px; font-weight: 800;
+    cursor: pointer; transition: all 0.16s ease;
+    font-family: inherit;
+  }
+  .hud-btn:hover { background: #263858; border-color: #D4AF6A; transform: translateY(-1px); }
+  .hud-btn.accent { background: #B84A27; border-color: #E07A5F; }
+  .hud-btn.accent:hover { background: #CE5832; }
+
+  /* Bottom Navigation Bar (Compact, never covers the 3D book) */
+  .bot-hud {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+    background: rgba(22, 32, 50, 0.88);
+    border: 1px solid rgba(197, 155, 73, 0.52);
+    backdrop-filter: blur(12px);
+    padding: 7px 12px; border-radius: 999px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    z-index: 20; max-width: calc(100vw - 24px);
+  }
+  .nav-btn {
+    background: rgba(246, 242, 235, 0.10);
+    border: 1px solid rgba(246, 242, 235, 0.16);
+    color: #F6F2EB;
+    padding: 7px 13px; border-radius: 999px;
+    font-size: 12px; font-weight: 800; cursor: pointer;
+    white-space: nowrap; font-family: inherit;
+    transition: all 0.15s ease;
+  }
+  .nav-btn:hover { background: rgba(246, 242, 235, 0.22); }
+  .nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .nav-btn.play { background: #B84A27; border-color: transparent; }
+  .nav-btn.play.playing { background: #2F5D50; }
+  .spread-label {
+    font-size: 12px; font-weight: 800; color: #D4AF6A;
+    padding: 0 6px; white-space: nowrap; min-width: 82px; text-align: center;
+  }
+
+  /* Optional Floating Lab Drawer (CLOSED by default — zero obstruction!) */
+  .lab-drawer {
+    position: fixed; top: 64px; right: 16px; width: 268px;
+    background: rgba(22, 32, 50, 0.92);
+    border: 1px solid rgba(197, 155, 73, 0.55);
+    backdrop-filter: blur(14px);
+    border-radius: 14px; padding: 14px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    z-index: 25; display: none;
+  }
+  .lab-drawer.open { display: block; }
+  .lab-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px; font-size: 12px; font-weight: 800; color: #D4AF6A;
+  }
+  .lab-close {
+    background: none; border: none; color: #F6F2EB; font-size: 15px; cursor: pointer;
+  }
+  .lab-row { margin-top: 10px; font-size: 12px; }
+  .lab-row label { display: flex; justify-content: space-between; margin-bottom: 5px; font-weight: 700; color: #E7E5E4; }
+  .lab-row input[type="range"] { width: 100%; accent-color: #B84A27; cursor: pointer; }
+
+  .toc-grid {
+    display: grid; grid-template-columns: 1fr; gap: 5px; margin-top: 10px;
+    max-height: 240px; overflow-y: auto;
+  }
+  .toc-item {
+    text-align: left; background: rgba(246, 242, 235, 0.07);
+    border: 1px solid rgba(246, 242, 235, 0.1);
+    color: #F6F2EB; padding: 7px 10px; border-radius: 8px;
+    font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .toc-item.active { background: #B84A27; border-color: #E07A5F; }
+
+  @media (max-width: 640px) {
+    .brand-pill { font-size: 11px; padding: 6px 10px; }
+    .hud-btn { font-size: 11px; padding: 6px 9px; }
+    .nav-btn { font-size: 11px; padding: 6px 10px; }
+    .spread-label { font-size: 11px; min-width: 66px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.168.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.168.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div class="top-hud">
+    <div class="brand-pill"><span>VOL. 04</span>I KNOW KUNG FU · 3D 팝업북</div>
+    <div class="top-actions">
+      <button class="hud-btn" id="btn-lab">목차 · 3D 조절</button>
+      <button class="hud-btn" id="btn-reset">시점 초기화</button>
+      <button class="hud-btn accent" id="btn-cover-toggle">책 열기</button>
+    </div>
+  </div>
+
+  <div class="lab-drawer" id="lab-drawer">
+    <div class="lab-head">
+      <span>3D 팝업 실험실 & 목차</span>
+      <button class="lab-close" id="btn-lab-close">✕</button>
+    </div>
+    <div class="lab-row">
+      <label><span>시간 가속도 (2026→2030)</span><span id="lbl-level">65%</span></label>
+      <input type="range" id="time-level" min="0" max="100" value="65" />
+    </div>
+    <div class="lab-row">
+      <label style="justify-content:flex-start; gap:7px; cursor:pointer;">
+        <input type="checkbox" id="chk-autoplay" style="accent-color:#B84A27;" />
+        <span>페이지 넘길 때 성우 자동 낭독</span>
+      </label>
+    </div>
+    <div class="toc-grid" id="toc-grid"></div>
+  </div>
+
+  <div class="bot-hud">
+    <button class="nav-btn" id="btn-prev">← 이전</button>
+    <div class="spread-label" id="spread-label">표지</div>
+    <button class="nav-btn play" id="btn-audio" style="display:none;">▶ 해설 듣기</button>
+    <button class="nav-btn" id="btn-next">다음 →</button>
+  </div>
+
+  <audio id="narrator" preload="auto"></audio>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { BOOK_META, SPREADS } from './content_data.js';
+import { preloadImages, renderCoverTexture, renderLeftPage, renderRightPage } from './page_renderer.js';
+import { createPopupForSpread } from './popups_3d.js';
+
+const wrap = document.getElementById('canvas-wrap');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x211a14);
+scene.fog = new THREE.FogExp2(0x211a14, 0.036);
+
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 60);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+wrap.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI * 0.47;
+controls.minDistance = 4.2;
+controls.maxDistance = 18.0;
+
+// Warm Study Studio Lighting
+scene.add(new THREE.AmbientLight(0xfff4e6, 0.85));
+const keyLight = new THREE.DirectionalLight(0xfff0d8, 1.55);
+keyLight.position.set(4.5, 9.5, 5.5);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 2;
+keyLight.shadow.camera.far = 22;
+keyLight.shadow.camera.left = -6;
+keyLight.shadow.camera.right = 6;
+keyLight.shadow.camera.top = 6;
+keyLight.shadow.camera.bottom = -6;
+keyLight.shadow.bias = -0.0004;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+fillLight.position.set(-6, 5, -4);
+scene.add(fillLight);
+
+// Procedural Warm Walnut Wooden Desk Surface
+function createWoodTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#4B3627';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(32, 20, 12, 0.16)' : 'rgba(115, 82, 56, 0.14)';
+    ctx.fillRect(0, (i * 3.2) % 512, 512, 1.5 + (i % 3));
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 4);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const desk = new THREE.Mesh(
+  new THREE.PlaneGeometry(36, 36),
+  new THREE.MeshStandardMaterial({ map: createWoodTexture(), roughness: 0.78, metalness: 0.05 })
+);
+desk.rotation.x = -Math.PI / 2;
+desk.position.y = -0.18;
+desk.receiveShadow = true;
+scene.add(desk);
+
+// Book Dimensions
+const PW = 2.95, PH = 3.92, COVER_T = 0.08, BLOCK_T = 0.16;
+const bookRoot = new THREE.Group();
+scene.add(bookRoot);
+
+const indigoCoverMat = new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.62, metalness: 0.15 });
+const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xc59b49, roughness: 0.35, metalness: 0.65 });
+const pageSideMat = new THREE.MeshStandardMaterial({ color: 0xebe3d5, roughness: 0.85 });
+
+// Back hardcover (right side fixed base)
+const backCover = new THREE.Mesh(new THREE.BoxGeometry(PW + 0.14, COVER_T, PH + 0.16), indigoCoverMat);
+backCover.position.set(PW / 2 + 0.04, -BLOCK_T - COVER_T / 2, 0);
+backCover.castShadow = true;
+backCover.receiveShadow = true;
+bookRoot.add(backCover);
+
+// Spine
+const spine = new THREE.Mesh(new THREE.BoxGeometry(0.18, BLOCK_T + COVER_T * 2, PH + 0.16), indigoCoverMat);
+spine.position.set(-0.02, -BLOCK_T / 2, 0);
+spine.castShadow = true;
+bookRoot.add(spine);
+
+// Right page block (stationary stack)
+const rightBlock = new THREE.Mesh(new THREE.BoxGeometry(PW, BLOCK_T, PH), pageSideMat);
+rightBlock.position.set(PW / 2, -BLOCK_T / 2, 0);
+rightBlock.castShadow = true;
+rightBlock.receiveShadow = true;
+bookRoot.add(rightBlock);
+
+// Right top printed page plane
+const rightPageMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(PW, PH),
+  new THREE.MeshStandardMaterial({ color: 0xf6f2eb, roughness: 0.85 })
+);
+rightPageMesh.rotation.x = -Math.PI / 2;
+rightPageMesh.position.set(PW / 2, 0.005, 0);
+rightPageMesh.receiveShadow = true;
+bookRoot.add(rightPageMesh);
+
+// Left pivot (Front hardcover + left page stack that opens 180 degrees!)
+const coverPivot = new THREE.Group();
+coverPivot.position.set(0, 0.01, 0);
+bookRoot.add(coverPivot);
+
+const coverTex = renderCoverTexture(BOOK_META);
+const frontCoverMats = [
+  goldTrimMat, indigoCoverMat,
+  new THREE.MeshStandardMaterial({ map: coverTex, roughness: 0.5, metalness: 0.12 }), // top (outer cover when closed)
+  indigoCoverMat, // bottom (inner cover)
+  goldTrimMat, goldTrimMat
+];
+const frontCover = new THREE.Mesh(new THREE.BoxGeometry(PW + 0.14, COVER_T, PH + 0.16), frontCoverMats);
+frontCover.position.set(PW / 2 + 0.04, COVER_T / 2, 0);
+frontCover.castShadow = true;
+frontCover.receiveShadow = true;
+coverPivot.add(frontCover);
+
+// Left printed page mounted on underside of coverPivot (visible when opened 180 deg)
+const leftPageMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(PW, PH),
+  new THREE.MeshStandardMaterial({ color: 0xf6f2eb, roughness: 0.85 })
+);
+leftPageMesh.rotation.x = Math.PI / 2;
+leftPageMesh.rotation.z = Math.PI;
+leftPageMesh.position.set(PW / 2, -0.002, 0);
+leftPageMesh.receiveShadow = true;
+coverPivot.add(leftPageMesh);
+
+// 3D Terracotta Bookmark Ribbon
+const ribbon = new THREE.Mesh(
+  new THREE.BoxGeometry(0.18, 0.012, 0.72),
+  new THREE.MeshStandardMaterial({ color: 0xb84a27, roughness: 0.7 })
+);
+ribbon.position.set(PW - 0.32, 0.014, -PH / 2 - 0.18);
+ribbon.castShadow = true;
+bookRoot.add(ribbon);
+
+// Bending Turn-Page Mesh for real page-flip animation
+const turnGeo = new THREE.PlaneGeometry(PW, PH, 18, 1);
+turnGeo.translate(PW / 2, 0, 0);
+turnGeo.rotateX(-Math.PI / 2);
+const turnMat = new THREE.MeshStandardMaterial({ color: 0xf6f2eb, roughness: 0.82, side: THREE.DoubleSide });
+const turnMesh = new THREE.Mesh(turnGeo, turnMat);
+turnMesh.position.set(0, 0.025, 0);
+turnMesh.visible = false;
+turnMesh.castShadow = true;
+bookRoot.add(turnMesh);
+
+// Popup Container
+const popupHolder = new THREE.Group();
+bookRoot.add(popupHolder);
+
+// State
+let currentSpread = 0; // 0 = closed cover, 1..8 = open spreads
+let targetOpenAngle = 0; // 0 = closed, Math.PI = fully open
+let curOpenAngle = 0;
+let popupRise = 0;
+let currentPopup = null;
+let flipAnim = null;
+let timeLevel = 0.65;
+
+const audioEl = document.getElementById('narrator');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+const btnAudio = document.getElementById('btn-audio');
+const btnCoverToggle = document.getElementById('btn-cover-toggle');
+const spreadLabel = document.getElementById('spread-label');
+const chkAutoplay = document.getElementById('chk-autoplay');
+
+function fitCamera(isOpen) {
+  const aspect = window.innerWidth / window.innerHeight;
+  const isMobile = aspect < 0.85;
+  const distScale = isMobile ? Math.max(2.35, 1.55 / aspect) : 1.0;
+
+  if (!isOpen) {
+    // Center on closed hardcover
+    camera.position.set(1.5, 5.2 * distScale, 4.6 * distScale);
+    controls.target.set(1.45, 0.0, 0.1);
+  } else {
+    // Center on open 2-page spread
+    camera.position.set(0.0, 5.8 * distScale, 5.1 * distScale);
+    controls.target.set(0.0, 0.15, 0.05);
+  }
+  controls.update();
+}
+
+function setAudioUI(playing) {
+  btnAudio.classList.toggle('playing', playing);
+  btnAudio.textContent = playing ? '⏸ 일시정지' : '▶ 해설 듣기';
+}
+
+audioEl.addEventListener('ended', () => setAudioUI(false));
+btnAudio.addEventListener('click', () => {
+  if (audioEl.paused) {
+    audioEl.play().then(() => setAudioUI(true)).catch(() => {});
+  } else {
+    audioEl.pause();
+    setAudioUI(false);
+  }
+});
+
+function rebuildTOC() {
+  const toc = document.getElementById('toc-grid');
+  toc.innerHTML = SPREADS.map((s, i) => `
+    <button class="toc-item ${i === currentSpread ? 'active' : ''}" data-i="${i}">
+      ${i === 0 ? '표지 · I KNOW KUNG FU' : s.tab}
+    </button>
+  `).join('');
+  toc.querySelectorAll('button').forEach(b => {
+    b.addEventListener('click', () => goToSpread(Number(b.dataset.i)));
+  });
+}
+
+function applySpreadContent(idx, autoPlay = false) {
+  const sp = SPREADS[idx];
+  spreadLabel.textContent = idx === 0 ? '표지' : `${sp.tab} (${idx}/${SPREADS.length - 1})`;
+  btnPrev.disabled = idx === 0;
+  btnNext.disabled = idx === SPREADS.length - 1;
+  btnCoverToggle.textContent = idx === 0 ? '책 열기' : '표지 닫기';
+
+  // Audio setup
+  audioEl.pause();
+  setAudioUI(false);
+  if (sp.audio) {
+    btnAudio.style.display = 'inline-block';
+    audioEl.src = sp.audio;
+    audioEl.currentTime = 0;
+    if (autoPlay) audioEl.play().then(() => setAudioUI(true)).catch(() => {});
+  } else {
+    btnAudio.style.display = 'none';
+  }
+
+  // Clear previous popup
+  while (popupHolder.children.length) popupHolder.remove(popupHolder.children[0]);
+  currentPopup = null;
+  popupRise = 0;
+
+  if (idx === 0) {
+    targetOpenAngle = 0;
+    fitCamera(false);
+    rebuildTOC();
+    return;
+  }
+
+  targetOpenAngle = Math.PI;
+  // Render crisp page textures
+  const lTex = renderLeftPage(sp, idx * 2 - 1);
+  const rTex = renderRightPage(sp, idx * 2);
+  leftPageMesh.material.map = lTex;
+  leftPageMesh.material.needsUpdate = true;
+  rightPageMesh.material.map = rTex;
+  rightPageMesh.material.needsUpdate = true;
+
+  // Build 3D Popup Diorama
+  currentPopup = createPopupForSpread(sp);
+  if (currentPopup) {
+    currentPopup.scale.set(1, 0.01, 1);
+    popupHolder.add(currentPopup);
+  }
+
+  fitCamera(true);
+  rebuildTOC();
+}
+
+function goToSpread(nextIdx) {
+  if (nextIdx < 0 || nextIdx >= SPREADS.length || nextIdx === currentSpread) return;
+  const wasOpen = currentSpread > 0;
+  const willOpen = nextIdx > 0;
+  const dir = nextIdx > currentSpread ? 1 : -1;
+  currentSpread = nextIdx;
+
+  if (wasOpen && willOpen) {
+    // Trigger 3D bending page flip animation
+    flipAnim = { t: 0, dir };
+    turnMesh.visible = true;
+  }
+  applySpreadContent(currentSpread, chkAutoplay.checked);
+}
+
+// Click closed cover to open!
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downPos = null;
+renderer.domElement.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downPos) return;
+  const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+  downPos = null;
+  if (dist > 6 || currentSpread !== 0) return;
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  if (raycaster.intersectObject(frontCover).length > 0) {
+    goToSpread(1);
+  }
+});
+
+// Controls wiring
+btnPrev.addEventListener('click', () => goToSpread(currentSpread - 1));
+btnNext.addEventListener('click', () => goToSpread(currentSpread + 1));
+btnCoverToggle.addEventListener('click', () => goToSpread(currentSpread === 0 ? 1 : 0));
+document.getElementById('btn-reset').addEventListener('click', () => fitCamera(currentSpread > 0));
+
+const labDrawer = document.getElementById('lab-drawer');
+document.getElementById('btn-lab').addEventListener('click', () => labDrawer.classList.toggle('open'));
+document.getElementById('btn-lab-close').addEventListener('click', () => labDrawer.classList.remove('open'));
+document.getElementById('time-level').addEventListener('input', e => {
+  timeLevel = Number(e.target.value) / 100;
+  document.getElementById('lbl-level').textContent = `${e.target.value}%`;
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') goToSpread(currentSpread + 1);
+  if (e.key === 'ArrowLeft') goToSpread(currentSpread - 1);
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  fitCamera(currentSpread > 0);
+});
+
+// Animation Loop
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.getElapsedTime();
+
+  // Smoothly open/close hardcover
+  curOpenAngle += (targetOpenAngle - curOpenAngle) * Math.min(1, dt * 6.5);
+  coverPivot.rotation.z = curOpenAngle;
+
+  // Hide left/right inner text if nearly closed
+  const isOpenedEnough = curOpenAngle > Math.PI * 0.65;
+
+  // Bending page flip animation
+  if (flipAnim) {
+    flipAnim.t += dt * 2.4;
+    const p = Math.min(1, flipAnim.t);
+    const angle = flipAnim.dir > 0 ? p * Math.PI : (1 - p) * Math.PI;
+    const pos = turnGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const u = (i % 19) / 18;
+      const r = u * PW;
+      const arch = Math.sin(u * Math.PI) * Math.sin(p * Math.PI) * 0.42;
+      pos.setX(i, Math.cos(angle) * r);
+      pos.setY(i, Math.sin(angle) * r + arch);
+    }
+    pos.needsUpdate = true;
+    turnGeo.computeVertexNormals();
+    if (p >= 1) {
+      flipAnim = null;
+      turnMesh.visible = false;
+    }
+  }
+
+  // Spring pop-up rise animation!
+  if (currentPopup) {
+    if (isOpenedEnough && !flipAnim) {
+      popupRise += (1 - popupRise) * Math.min(1, dt * 7.5);
+    } else {
+      popupRise += (0.01 - popupRise) * Math.min(1, dt * 10);
+    }
+    currentPopup.scale.set(0.76, Math.max(0.01, popupRise * 0.76), 0.76);
+    currentPopup.visible = popupRise > 0.03;
+    if (currentPopup.userData.update) {
+      currentPopup.userData.update(elapsed, timeLevel);
+    }
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// Init
+preloadImages(SPREADS).then(() => {
+  applySpreadContent(0, false);
+  // Auto-open to Spread 1 after brief showcase if query ?open=1
+  const params = new URLSearchParams(window.location.search);
+  const startSpread = Number(params.get('spread') || 0);
+  if (startSpread > 0 && startSpread < SPREADS.length) {
+    goToSpread(startSpread);
+  }
+  animate();
+});
+</script>
+</body>
+</html>
