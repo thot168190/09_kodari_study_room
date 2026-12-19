@@ -212,52 +212,53 @@ function buildHer() {
   videoTex.minFilter = THREE.LinearFilter;
   videoTex.magFilter = THREE.LinearFilter;
 
-  // Layered 3D Pop-up Paper Theater Backdrop Arch
+  // Layered 3D Pop-up Paper Theater Backdrop Arch (compact height so top title is 100% clear!)
   const archBack = new THREE.Mesh(
-    new THREE.BoxGeometry(2.08, 1.24, 0.045),
+    new THREE.BoxGeometry(1.98, 1.12, 0.045),
     new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.45, metalness: 0.25 })
   );
-  archBack.position.set(0, 0.67, -0.10);
+  archBack.position.set(0, 0.58, -0.08);
   archBack.castShadow = true;
   g.add(archBack);
 
   // Antique Gold Foil Theater Bezel
   const goldBezel = new THREE.Mesh(
-    new THREE.BoxGeometry(1.96, 1.14, 0.055),
+    new THREE.BoxGeometry(1.88, 1.04, 0.055),
     new THREE.MeshStandardMaterial({ color: 0xd4af6a, roughness: 0.25, metalness: 0.78 })
   );
-  goldBezel.position.set(0, 0.67, -0.02);
+  goldBezel.position.set(0, 0.58, -0.02);
   goldBezel.castShadow = true;
   g.add(goldBezel);
 
   // Live Moving Cinema Screen (16:9 inside 3D pop-up frame)
   const screenMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.88, 1.06),
+    new THREE.PlaneGeometry(1.80, 1.01),
     new THREE.MeshBasicMaterial({ map: videoTex, toneMapped: false })
   );
-  screenMesh.position.set(0, 0.67, 0.012);
+  screenMesh.position.set(0, 0.58, 0.012);
   screenMesh.name = 'her-live-screen';
   g.add(screenMesh);
 
   // Side glowing coral soundwave pillars pulsing beside the theater
   const waveBars = [];
-  [-1.08, -1.01, 1.01, 1.08].forEach((x, idx) => {
+  [-1.04, -0.97, 0.97, 1.04].forEach((x, idx) => {
     const bar = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.024, 0.34, 6, 12),
+      new THREE.CapsuleGeometry(0.022, 0.30, 6, 12),
       new THREE.MeshStandardMaterial({
         color: idx % 2 === 0 ? 0xfb923c : 0xfde68a,
         emissive: 0xea580c,
         emissiveIntensity: 0.75
       })
     );
-    bar.position.set(x, 0.48, 0.08);
+    bar.position.set(x, 0.42, 0.08);
     g.add(bar);
     waveBars.push({ mesh: bar, idx });
   });
 
-  // Top floating badge ("LIVE CINEMA · 클릭해 실제 대화 듣기")
-  const badge = makeCard('LIVE CINEMA · 사만다와 대화', '화면 클릭 또는 하단 버튼으로 음성 ON', '#B84A27', '#FFF7ED', '#FDE68A', 460, 108);
-  badge.position.set(0, 1.38, 0.05);
+  // Front pedestal badge (never covers upper page title!)
+  const badge = makeCard('LIVE CINEMA · 사만다와 대화', '화면 클릭 또는 하단 버튼으로 음성 ON', '#B84A27', '#FFF7ED', '#FDE68A', 460, 100);
+  badge.position.set(0, 0.14, 0.34);
+  badge.rotation.x = -0.35;
   badge.scale.setScalar(0.84);
   g.add(badge);
 
@@ -274,7 +275,6 @@ function buildHer() {
     waveBars.forEach(b => {
       b.mesh.scale.y = 0.45 + Math.abs(Math.sin(t * (speaking ? 6.5 : 2.8) + b.idx * 1.1)) * amp;
     });
-    badge.position.y = 1.38 + Math.sin(t * 2.0) * 0.02;
   };
   return g;
 }
