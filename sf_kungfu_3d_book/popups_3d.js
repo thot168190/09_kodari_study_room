@@ -1,408 +1,455 @@
-// 7개 SF 영화별 완전히 다른 고유 3D 조형물 (매끈한 유리·금속·발광 홀로그램 스타일)
-// - 네모 블록(BoxGeometry) & 동일 액자 복사 전면 배제
-// - 컴팩트 단상(r=0.62, z=-0.34)으로 하단 글자 가림 0%
+// 7개 SF 영화별 "단번에 원리가 읽히는" 3D 입체 인포그래픽 팝업 모형
+// 각 기술마다 완전히 다른 3D 구조 + 선명한 한국어 3D 입체 라벨 카드 + 동적 흐름 애니메이션
 
 import * as THREE from 'three';
 
-function makeGlowTex(hex) {
+const FONT = '"NanumSquareNeo", "NanumSquareNeoOTF", "Apple SD Gothic Neo", sans-serif';
+
+// Crisp Korean 3D floating label card (always legible on paper stage)
+function makeCard(title, sub = '', bg = '#162032', fg = '#F6F2EB', accent = '#D4AF6A', w = 360, h = 128) {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
+  c.width = w; c.height = h;
   const ctx = c.getContext('2d');
-  const col = new THREE.Color(hex);
-  const r = Math.round(col.r * 255), g = Math.round(col.g * 255), b = Math.round(col.b * 255);
-  const gr = ctx.createRadialGradient(128, 128, 8, 128, 128, 122);
-  gr.addColorStop(0, `rgba(${r},${g},${b},0.72)`);
-  gr.addColorStop(0.5, `rgba(${r},${g},${b},0.22)`);
-  gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
-  ctx.fillStyle = gr;
-  ctx.fillRect(0, 0, 256, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+
+  // Rounded pill/card background
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.roundRect(4, 4, w - 8, h - 8, 22);
+  ctx.fill();
+
+  // Accent border & top stripe
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = fg;
+  if (sub) {
+    ctx.font = `900 38px ${FONT}`;
+    ctx.fillText(title, w / 2, h * 0.39);
+    ctx.fillStyle = accent;
+    ctx.font = `700 25px ${FONT}`;
+    ctx.fillText(sub, w / 2, h * 0.74);
+  } else {
+    ctx.font = `900 40px ${FONT}`;
+    ctx.fillText(title, w / 2, h * 0.52);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w / 460, h / 460), mat);
+  return mesh;
 }
 
-function makeBase(glowHex, radius = 0.62) {
+function makeStageBase(accentHex, w = 2.15, d = 1.02) {
   const g = new THREE.Group();
-  const disc = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius + 0.05, 0.04, 48),
-    new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.4, metalness: 0.4 })
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(w, 0.04, d),
+    new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.78, metalness: 0.05 })
   );
-  disc.position.y = 0.02;
-  disc.castShadow = true;
-  disc.receiveShadow = true;
-  g.add(disc);
+  base.position.y = 0.02;
+  base.receiveShadow = true;
+  base.castShadow = true;
+  g.add(base);
 
-  const rim = new THREE.Mesh(
-    new THREE.TorusGeometry(radius + 0.01, 0.012, 12, 64),
-    new THREE.MeshStandardMaterial({ color: 0xd4af6a, roughness: 0.22, metalness: 0.85 })
+  const trim = new THREE.Mesh(
+    new THREE.BoxGeometry(w + 0.02, 0.015, d + 0.02),
+    new THREE.MeshStandardMaterial({ color: accentHex, emissive: accentHex, emissiveIntensity: 0.25, roughness: 0.35 })
   );
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.044;
-  g.add(rim);
-
-  const halo = new THREE.Mesh(
-    new THREE.PlaneGeometry(radius * 2.1, radius * 2.1),
-    new THREE.MeshBasicMaterial({ map: makeGlowTex(glowHex), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
-  );
-  halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.048;
-  g.add(halo);
+  trim.position.y = 0.045;
+  g.add(trim);
   return g;
 }
 
-// 01. 매트릭스: 에메랄드 아치 포털 + 회전 금빛 크리스탈 스킬 칩 + 하강 디지털 코드 비
+// =========================================================================
+// 01. 매트릭스: [로봇 1대 학습] -> 금빛 [SKILL 칩 전송] -> [100만 대 3초 복제]
+// =========================================================================
 function buildMatrix() {
-  const g = makeBase(0x10b981);
-  // Half-torus emerald portal arch
-  const arch1 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.56, 0.036, 16, 48, Math.PI),
-    new THREE.MeshStandardMaterial({ color: 0x064e3b, emissive: 0x10b981, emissiveIntensity: 0.55, metalness: 0.5, roughness: 0.25 })
-  );
-  arch1.position.set(0, 0.05, -0.06);
-  g.add(arch1);
+  const g = makeStageBase(0x10b981);
 
-  const arch2 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.44, 0.018, 14, 48, Math.PI),
-    new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.9, roughness: 0.2 })
+  // Left: 1 Master Robot Pillar
+  const master = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.16, 0.52, 24),
+    new THREE.MeshStandardMaterial({ color: 0x065f46, emissive: 0x10b981, emissiveIntensity: 0.3, roughness: 0.3 })
   );
-  arch2.position.set(0, 0.05, 0.04);
-  g.add(arch2);
+  master.position.set(-0.74, 0.31, 0);
+  master.castShadow = true;
+  g.add(master);
 
-  // Floating Golden Skill Crystal (Octahedron + wire ring)
+  const lblL = makeCard('로봇 1대 학습', '요리·간호 1회 습득', '#162032', '#F6F2EB', '#34D399', 360, 128);
+  lblL.position.set(-0.74, 0.80, 0.04);
+  lblL.scale.setScalar(0.86);
+  g.add(lblL);
+
+  // Center: Flying Golden SKILL Chip along parabolic arc
   const chip = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.18, 0),
-    new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.65, metalness: 0.8, roughness: 0.15 })
+    new THREE.OctahedronGeometry(0.14, 0),
+    new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.75, metalness: 0.8, roughness: 0.15 })
   );
-  chip.position.set(0, 0.42, 0.08);
-  chip.castShadow = true;
+  chip.position.set(0, 0.56, 0.05);
   g.add(chip);
 
-  // Falling green code rain droplets
-  const drops = [];
-  for (let i = 0; i < 24; i++) {
+  const lblM = makeCard('3초 스킬 복제', '클라우드 즉시 전송', '#064E3B', '#FEF3C7', '#FBBF24', 340, 112);
+  lblM.position.set(0, 0.96, 0.06);
+  lblM.scale.setScalar(0.76);
+  g.add(lblM);
+
+  // Right: Swarm of 6 mini replicated robots (1,000,000 units)
+  const swarm = [];
+  for (let r = 0; r < 2; r++) {
+    for (let c = 0; c < 3; c++) {
+      const bot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.075, 0.34, 16),
+        new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.35, roughness: 0.3 })
+      );
+      bot.position.set(0.54 + c * 0.21, 0.22, -0.14 + r * 0.28);
+      bot.castShadow = true;
+      g.add(bot);
+      swarm.push(bot);
+    }
+  }
+  const lblR = makeCard('100만 대 장착', 'Ctrl+C / Ctrl+V', '#162032', '#F6F2EB', '#FBBF24', 360, 128);
+  lblR.position.set(0.75, 0.78, 0.04);
+  lblR.scale.setScalar(0.86);
+  g.add(lblR);
+
+  // Dotted arc beads
+  for (let i = 0; i < 7; i++) {
+    const u = i / 6;
     const d = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.012, 0.07, 4, 8),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.8 })
+      new THREE.SphereGeometry(0.024, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
     );
-    const x = ((i % 6) - 2.5) * 0.18;
-    const z = (Math.floor(i / 6) - 1.5) * 0.14;
-    const y0 = 0.15 + (i * 0.13) % 0.85;
-    d.position.set(x, y0, z);
+    d.position.set(-0.46 + u * 0.92, 0.44 + Math.sin(u * Math.PI) * 0.24, 0);
     g.add(d);
-    drops.push({ mesh: d, speed: 0.25 + (i % 4) * 0.12 });
   }
 
   g.userData.update = (t, level) => {
-    const spd = 0.7 + level * 1.8;
-    chip.rotation.y = t * 1.6 * spd;
-    chip.rotation.x = Math.sin(t * 1.2) * 0.35;
-    chip.position.y = 0.42 + Math.sin(t * 2.4) * 0.05;
-    drops.forEach(d => {
-      d.mesh.position.y -= 0.012 * d.speed * spd;
-      if (d.mesh.position.y < 0.08) d.mesh.position.y = 0.95;
+    const spd = 0.7 + level * 1.6;
+    const u = (t * 0.55 * spd) % 1;
+    chip.position.set(-0.46 + u * 0.92, 0.44 + Math.sin(u * Math.PI) * 0.28, 0.06);
+    chip.rotation.y = t * 3.0;
+    swarm.forEach((b, i) => {
+      b.position.y = 0.22 + Math.sin(t * 3.0 + i * 0.5) * 0.03;
     });
   };
   return g;
 }
 
-// 02. 아이언맨: 자이로 3중 홀로그램 링 + 중심 아크 코어 + 공전하는 AI 에이전트 4구체
+// =========================================================================
+// 02. 아이언맨: 중앙 [노트북 1대 · 나] -> 공전하는 4개 AI 팀 [코딩·기획·영상·리서치]
+// =========================================================================
 function buildIronman() {
-  const g = makeBase(0x38bdf8);
-  const core = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.14, 2),
-    new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 1.0, roughness: 0.1 })
-  );
-  core.position.y = 0.56;
-  g.add(core);
+  const g = makeStageBase(0x38bdf8);
 
-  const r1 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.018, 16, 64),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.85, metalness: 0.6 })
+  // Center holographic core + hub label
+  const hub = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.18, 1),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.85, roughness: 0.15 })
   );
-  r1.position.y = 0.56;
-  g.add(r1);
+  hub.position.set(0, 0.36, 0);
+  g.add(hub);
 
-  const r2 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.35, 0.014, 14, 56),
-    new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.75, metalness: 0.8 })
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.015, 12, 64),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 })
   );
-  r2.position.y = 0.56;
-  r2.rotation.x = Math.PI / 3;
-  g.add(r2);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.36;
+  g.add(ring);
 
-  const r3 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.24, 0.011, 12, 48),
-    new THREE.MeshStandardMaterial({ color: 0xe07a5f, emissive: 0xb84a27, emissiveIntensity: 0.7 })
-  );
-  r3.position.y = 0.56;
-  r3.rotation.y = Math.PI / 4;
-  g.add(r3);
+  const lblHub = makeCard('나 · 노트북 1대', '말 한마디로 총괄 지휘', '#162032', '#F6F2EB', '#38BDF8', 380, 124);
+  lblHub.position.set(0, 0.88, 0.05);
+  lblHub.scale.setScalar(0.84);
+  g.add(lblHub);
 
-  const agents = [0x38bdf8, 0xfbbf24, 0xf472b6, 0x34d399].map(c => {
-    const m = new THREE.Mesh(
-      new THREE.SphereGeometry(0.055, 18, 18),
-      new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.65, roughness: 0.2 })
-    );
-    g.add(m);
-    return m;
+  // 4 orbiting AI agent cards
+  const roles = [
+    ['코딩 팀', '#0284C7'],
+    ['기획 팀', '#D97706'],
+    ['영상 팀', '#B84A27'],
+    ['리서치 팀', '#2F5D50']
+  ];
+  const nodes = roles.map(([name, col]) => {
+    const card = makeCard(name, '24시간 자동 실행', col, '#FFFFFF', '#FDE68A', 280, 108);
+    card.scale.setScalar(0.68);
+    g.add(card);
+    return card;
   });
 
   g.userData.update = (t, level) => {
-    const spd = 0.7 + level * 1.9;
-    r1.rotation.x = t * 0.7 * spd;
-    r1.rotation.y = t * 0.5 * spd;
-    r2.rotation.y = -t * 1.1 * spd;
-    r2.rotation.z = t * 0.6 * spd;
-    r3.rotation.x = -t * 1.4 * spd;
-    core.scale.setScalar(1 + Math.sin(t * 3.5) * 0.08);
-    agents.forEach((a, i) => {
-      const ang = t * 1.2 * spd + (i * Math.PI) / 2;
-      a.position.set(Math.cos(ang) * 0.54, 0.56 + Math.sin(ang * 2) * 0.14, Math.sin(ang) * 0.38);
+    const spd = 0.45 + level * 1.1;
+    hub.rotation.y = t * 1.4;
+    nodes.forEach((n, i) => {
+      const a = t * 0.7 * spd + (i * Math.PI) / 2;
+      n.position.set(Math.cos(a) * 0.78, 0.44 + Math.sin(a) * 0.08, Math.sin(a) * 0.34);
     });
   };
   return g;
 }
 
-// 03. 허 (Her): 숨 쉬는 대형 진주빛 음성 구체 + 6겹 동심원 코랄 음파 링
+// =========================================================================
+// 03. 허 (Her): [내 목소리] <-> 중앙 파동 [0.3초 응답] <-> [AI 감정·시각 공유]
+// =========================================================================
 function buildHer() {
-  const g = makeBase(0xfb923c);
+  const g = makeStageBase(0xfb923c);
+
+  const lblL = makeCard('내 목소리', '이어폰 한 줄 대화', '#7C2D12', '#FFF7ED', '#FB923C', 320, 116);
+  lblL.position.set(-0.78, 0.62, 0.04);
+  lblL.scale.setScalar(0.82);
+  g.add(lblL);
+
+  const lblR = makeCard('감정·시각 공유', '카메라로 함께 봄', '#162032', '#FFF7ED', '#FDE68A', 340, 116);
+  lblR.position.set(0.78, 0.62, 0.04);
+  lblR.scale.setScalar(0.82);
+  g.add(lblR);
+
+  // Center luminous voice orb + 7 live equalizer bars
   const orb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.25, 32, 32),
-    new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfb923c, emissiveIntensity: 0.65, roughness: 0.18, metalness: 0.1 })
+    new THREE.SphereGeometry(0.18, 28, 28),
+    new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfb923c, emissiveIntensity: 0.75, roughness: 0.2 })
   );
-  orb.position.y = 0.54;
-  orb.castShadow = true;
+  orb.position.set(0, 0.56, 0.05);
   g.add(orb);
 
-  const rings = [];
-  for (let i = 0; i < 6; i++) {
-    const rad = 0.24 + i * 0.085;
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(rad, 0.012, 12, 56),
-      new THREE.MeshStandardMaterial({
-        color: i % 2 === 0 ? 0xfb923c : 0xfde68a,
-        emissive: 0xea580c,
-        emissiveIntensity: 0.45,
-        transparent: true,
-        opacity: 0.85 - i * 0.1
-      })
+  const lblC = makeCard('0.3초 초저지연', '실시간 멀티모달', '#B84A27', '#FFFFFF', '#FDE68A', 320, 108);
+  lblC.position.set(0, 0.96, 0.06);
+  lblC.scale.setScalar(0.78);
+  g.add(lblC);
+
+  const bars = [];
+  for (let i = -3; i <= 3; i++) {
+    const b = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.025, 0.24, 6, 12),
+      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xfb923c : 0xfde68a, emissive: 0xea580c, emissiveIntensity: 0.5 })
     );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.12 + i * 0.07;
-    g.add(ring);
-    rings.push({ mesh: ring, baseY: 0.12 + i * 0.07, idx: i });
+    b.position.set(i * 0.14, 0.24, -0.14);
+    g.add(b);
+    bars.push({ mesh: b, i });
   }
 
   g.userData.update = (t, level) => {
     const spd = 1.0 + level * 1.8;
-    orb.scale.setScalar(1 + Math.sin(t * 2.2 * spd) * 0.09);
-    orb.position.y = 0.54 + Math.sin(t * 1.6) * 0.04;
-    rings.forEach(r => {
-      const wave = Math.sin(t * 2.8 * spd - r.idx * 0.7);
-      r.mesh.scale.setScalar(1 + wave * 0.12);
-      r.mesh.position.y = r.baseY + wave * 0.03;
+    orb.scale.setScalar(1 + Math.sin(t * 2.6 * spd) * 0.1);
+    bars.forEach(b => {
+      b.mesh.scale.y = 0.55 + Math.abs(Math.sin(t * 3.8 * spd + b.i * 0.7)) * 0.95;
     });
   };
   return g;
 }
 
-// 04. 마이너리티 리포트: 반원형 곡면 투명 글래스 스크린 3장 + 스와이프 빛 아크
+// =========================================================================
+// 04. 마이너리티 리포트: 3면 투명 공간 스크린 [손짓 편집] · [시선 추적] · [0.1초 예측]
+// =========================================================================
 function buildMinority() {
-  const g = makeBase(0x38bdf8);
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.48,
-    transparent: true, opacity: 0.48, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide
-  });
+  const g = makeStageBase(0x0284c7);
 
-  // 3 curved arc screens arranged in semi-circle
-  const screens = [-0.75, 0, 0.75].map((ang, i) => {
-    const arc = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.56, 0.56, 0.46, 24, 1, true, -0.32, 0.64),
-      glassMat
+  const screenSpecs = [
+    { x: -0.68, rot: 0.36, z: 0.08, title: '손짓 편집', sub: '장갑 없는 허공 UI' },
+    { x: 0,     rot: 0,    z: -0.10, title: '0.1초 예측', sub: '초개인화 AI 추천' },
+    { x: 0.68,  rot: -0.36, z: 0.08, title: '시선 추적', sub: '눈빛·맥락 인식' }
+  ];
+
+  const panels = screenSpecs.map(s => {
+    const grp = new THREE.Group();
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.62, 0.58, 0.025),
+      new THREE.MeshStandardMaterial({
+        color: 0x0c4a6e, emissive: 0x0284c7, emissiveIntensity: 0.45,
+        transparent: true, opacity: 0.75, roughness: 0.15
+      })
     );
-    arc.position.set(0, 0.42 + (i === 1 ? 0.06 : 0), 0.18);
-    arc.rotation.y = Math.PI + ang;
-    g.add(arc);
-    return arc;
+    grp.add(glass);
+
+    const card = makeCard(s.title, s.sub, '#0C4A6E', '#E0F2FE', '#38BDF8', 320, 128);
+    card.scale.setScalar(0.84);
+    card.position.z = 0.02;
+    grp.add(card);
+
+    grp.position.set(s.x, 0.48, s.z);
+    grp.rotation.y = s.rot;
+    g.add(grp);
+    return grp;
   });
 
-  // Swiping fingertip light orb + trail ring
-  const swipeOrb = new THREE.Mesh(
+  // Swiping fingertip sensor light
+  const finger = new THREE.Mesh(
     new THREE.SphereGeometry(0.055, 16, 16),
     new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.95 })
   );
-  swipeOrb.position.set(0, 0.42, 0.18);
-  g.add(swipeOrb);
+  finger.position.set(0, 0.24, 0.28);
+  g.add(finger);
 
   g.userData.update = (t, level) => {
-    const spd = 0.8 + level * 1.8;
-    const sweep = Math.sin(t * 1.6 * spd);
-    swipeOrb.position.set(sweep * 0.34, 0.42 + Math.cos(t * 3.2) * 0.07, 0.22 - Math.abs(sweep) * 0.12);
-    screens.forEach((s, i) => {
-      s.position.y = (i === 1 ? 0.48 : 0.42) + Math.sin(t * 2.0 + i) * 0.03;
+    const spd = 0.8 + level * 1.6;
+    finger.position.x = Math.sin(t * 1.8 * spd) * 0.62;
+    finger.position.y = 0.24 + Math.cos(t * 3.6 * spd) * 0.06;
+    panels.forEach((p, i) => {
+      p.position.y = (i === 1 ? 0.54 : 0.46) + Math.sin(t * 2.0 + i) * 0.03;
     });
   };
   return g;
 }
 
-// 05. 월-E: 미래형 유리 돔 도시 + 궤도 순환 캡슐 3대 + 중심 황금 첨탑
+// =========================================================================
+// 05. 월-E: 낮게 가라앉는 [소비만 하는 99%] vs 높게 솟는 황금 타워 [AI 지휘하는 1%]
+// =========================================================================
 function buildWalle() {
-  const g = makeBase(0xfbbf24);
-  // Translucent utopia glass dome
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.54, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    new THREE.MeshStandardMaterial({
-      color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.18,
-      transparent: true, opacity: 0.28, roughness: 0.1, side: THREE.DoubleSide
-    })
+  const g = makeStageBase(0xf59e0b);
+
+  // Left: Low muted gray platform (Passive 99%)
+  const lowBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.24, 0.52),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 })
   );
-  dome.position.y = 0.05;
-  g.add(dome);
+  lowBar.position.set(-0.56, 0.16, 0);
+  lowBar.castShadow = true;
+  g.add(lowBar);
 
-  // Sleek cylindrical futuristic spire towers inside dome
-  [[0, 0.48, 0.08, 0xfbbf24], [-0.2, 0.32, 0.06, 0xf8fafc], [0.22, 0.36, 0.06, 0x38bdf8], [0.05, 0.26, 0.05, 0xe2e8f0]].forEach(([x, h, r, c], idx) => {
-    const t = new THREE.Mesh(
-      new THREE.CylinderGeometry(r * 0.65, r, h, 20),
-      new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0.5 })
-    );
-    t.position.set(x, 0.05 + h / 2, idx === 3 ? 0.18 : -0.05);
-    t.castShadow = true;
-    g.add(t);
-  });
+  const lblLow = makeCard('소비만 하는 99%', '의자·도파민 종속', '#334155', '#E2E8F0', '#94A3B8', 360, 128);
+  lblLow.position.set(-0.56, 0.54, 0.04);
+  lblLow.scale.setScalar(0.84);
+  g.add(lblLow);
 
-  // Orbiting hover sky-track ring + 3 floating capsules
-  const track = new THREE.Mesh(
-    new THREE.TorusGeometry(0.58, 0.01, 10, 56),
-    new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.5 })
+  // Center VS badge
+  const lblVs = makeCard('VS', '', '#B84A27', '#FFFFFF', '#FDE68A', 150, 96);
+  lblVs.position.set(0, 0.48, 0.14);
+  lblVs.scale.setScalar(0.75);
+  g.add(lblVs);
+
+  // Right: Rising Golden Tower (Leading 1%)
+  const highBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.68, 0.72, 0.52),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xf59e0b, emissiveIntensity: 0.4, metalness: 0.45, roughness: 0.25 })
   );
-  track.rotation.x = Math.PI / 2;
-  track.position.y = 0.24;
-  g.add(track);
+  highBar.position.set(0.56, 0.40, 0);
+  highBar.castShadow = true;
+  g.add(highBar);
 
-  const pods = [0, 1, 2].map(() => {
-    const p = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.032, 0.06, 6, 12),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x38bdf8, emissiveIntensity: 0.55 })
-    );
-    p.rotation.z = Math.PI / 2;
-    g.add(p);
-    return p;
-  });
+  const lblHigh = makeCard('AI 지휘하는 1%', '질문·설계·생각 주권', '#162032', '#FEF3C7', '#FBBF24', 380, 128);
+  lblHigh.position.set(0.56, 0.98, 0.04);
+  lblHigh.scale.setScalar(0.88);
+  g.add(lblHigh);
 
   g.userData.update = (t, level) => {
-    const spd = 0.7 + level * 1.8;
-    pods.forEach((p, i) => {
-      const a = t * 1.1 * spd + (i * Math.PI * 2) / 3;
-      p.position.set(Math.cos(a) * 0.58, 0.24 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.58);
-      p.rotation.y = -a;
-    });
+    const lift = 0.05 * Math.sin(t * 2.2) + level * 0.12;
+    highBar.scale.y = 0.85 + lift;
+    highBar.position.y = 0.04 + (0.72 * highBar.scale.y) / 2;
+    lblHigh.position.y = 0.26 + 0.72 * highBar.scale.y;
   };
   return g;
 }
 
-// 06. 블레이드 러너 2049: 네온 마젠타·시안 세로 아치 + 이중 나선(Helix) 홀로그램 빛기둥
+// =========================================================================
+// 06. 블레이드 러너 2049: 3겹 포털 [프롬프트] -> [3D 가우시안] -> [실시간 디지털 휴먼]
+// =========================================================================
 function buildBladeRunner() {
-  const g = makeBase(0xf472b6);
-  // Sleek vertical neon portal torus
-  const portal = new THREE.Mesh(
-    new THREE.TorusGeometry(0.46, 0.022, 16, 56),
-    new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.9, roughness: 0.2 })
-  );
-  portal.position.y = 0.52;
-  g.add(portal);
+  const g = makeStageBase(0xec4899);
 
-  // Double-helix rising holographic light beads
-  const helix = new THREE.Group();
-  for (let i = 0; i < 20; i++) {
-    const u = i / 19;
-    const ang = u * Math.PI * 3.5;
-    const y = 0.12 + u * 0.78;
-    const r = 0.16 * Math.sin(u * Math.PI) + 0.05;
-    [0, Math.PI].forEach((offset, k) => {
-      const b = new THREE.Mesh(
-        new THREE.SphereGeometry(0.026, 12, 12),
-        new THREE.MeshStandardMaterial({
-          color: k === 0 ? 0xf472b6 : 0x38bdf8,
-          emissive: k === 0 ? 0xec4899 : 0x0ea5e9,
-          emissiveIntensity: 0.9
-        })
-      );
-      b.position.set(Math.cos(ang + offset) * r, y, Math.sin(ang + offset) * r);
-      helix.add(b);
-    });
-  }
-  g.add(helix);
+  const layers = [
+    { z: -0.30, col: 0x38bdf8, title: '① 텍스트·음성', sub: '명령 입력' },
+    { z: 0.0,   col: 0xa855f7, title: '② 3D 가우시안', sub: '실시간 공간 렌더링' },
+    { z: 0.30,  col: 0xec4899, title: '③ 3D AI 아바타', sub: '표정·감정 실시간 대화' }
+  ];
+
+  const gates = layers.map((l, i) => {
+    const grp = new THREE.Group();
+    const torus = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42 + i * 0.06, 0.018, 12, 48),
+      new THREE.MeshStandardMaterial({ color: l.col, emissive: l.col, emissiveIntensity: 0.8 })
+    );
+    torus.position.y = 0.48;
+    grp.add(torus);
+
+    const card = makeCard(l.title, l.sub, '#1E1B4B', '#FDF2F8', i === 2 ? '#F472B6' : '#38BDF8', 350, 116);
+    card.scale.setScalar(0.76);
+    card.position.set(i === 0 ? -0.62 : i === 2 ? 0.62 : 0, i === 1 ? 0.96 : 0.48, 0.04);
+    grp.add(card);
+
+    grp.position.z = l.z;
+    g.add(grp);
+    return { grp, torus, i };
+  });
 
   g.userData.update = (t, level) => {
-    const spd = 0.8 + level * 1.8;
-    helix.rotation.y = t * 1.4 * spd;
-    portal.rotation.y = Math.sin(t * 0.7) * 0.25;
+    const spd = 0.7 + level * 1.6;
+    gates.forEach(item => {
+      item.torus.rotation.z = t * (item.i % 2 === 0 ? 0.9 : -1.1) * spd;
+    });
   };
   return g;
 }
 
-// 07. 공각기동대·아바타: 황금 신경 구체(뇌) ↔ 푸른 크리스탈 정십이면체(기억) + 시냅스 빛 다리
+// =========================================================================
+// 07. 공각기동대·아바타: [나의 뇌 (망각)] <-> 시냅스 다리 [평생 동기화] <-> [AI 제2의 뇌]
+// =========================================================================
 function buildBCI() {
-  const g = makeBase(0x38bdf8);
+  const g = makeStageBase(0xd4af6a);
+
   const brain = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.20, 1),
-    new THREE.MeshStandardMaterial({ color: 0xd4af6a, emissive: 0xb45309, emissiveIntensity: 0.55, wireframe: false, metalness: 0.65, roughness: 0.25 })
+    new THREE.MeshStandardMaterial({ color: 0xd4af6a, emissive: 0xb45309, emissiveIntensity: 0.5, metalness: 0.55, roughness: 0.3 })
   );
-  brain.position.set(-0.34, 0.44, 0);
+  brain.position.set(-0.66, 0.36, 0);
   g.add(brain);
 
-  const memCore = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.20, 0),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7, transparent: true, opacity: 0.85, roughness: 0.15 })
-  );
-  memCore.position.set(0.34, 0.44, 0);
-  g.add(memCore);
+  const lblL = makeCard('나의 생물학적 뇌', '기억의 한계·망각', '#451A03', '#FEF3C7', '#D4AF6A', 350, 118);
+  lblL.position.set(-0.66, 0.80, 0.04);
+  lblL.scale.setScalar(0.82);
+  g.add(lblL);
 
-  // Luminous synapse pulse beads arching between them
+  const cube = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.22, 0),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.75, transparent: true, opacity: 0.88 })
+  );
+  cube.position.set(0.66, 0.36, 0);
+  g.add(cube);
+
+  const lblR = makeCard('AI 제2의 뇌', '평생 경험·지식 기억', '#0C4A6E', '#E0F2FE', '#38BDF8', 350, 118);
+  lblR.position.set(0.66, 0.80, 0.04);
+  lblR.scale.setScalar(0.82);
+  g.add(lblR);
+
+  const lblMid = makeCard('실시간 동기화', 'BCI & 외부 장기기억', '#162032', '#FDE047', '#FBBF24', 320, 102);
+  lblMid.position.set(0, 0.96, 0.06);
+  lblMid.scale.setScalar(0.72);
+  g.add(lblMid);
+
   const pulses = [];
   for (let i = 0; i < 9; i++) {
     const u = i / 8;
     const p = new THREE.Mesh(
-      new THREE.SphereGeometry(0.028, 12, 12),
+      new THREE.SphereGeometry(0.028, 10, 10),
       new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 0.95 })
     );
-    p.position.set(-0.26 + u * 0.52, 0.44 + Math.sin(u * Math.PI) * 0.24, 0);
+    p.position.set(-0.42 + u * 0.84, 0.38 + Math.sin(u * Math.PI) * 0.28, 0);
     g.add(p);
     pulses.push({ mesh: p, u });
   }
 
   g.userData.update = (t, level) => {
-    const spd = 0.9 + level * 1.8;
-    brain.rotation.y = t * 0.8 * spd;
-    memCore.rotation.x = t * 0.9 * spd;
-    memCore.rotation.y = -t * 1.1 * spd;
+    const spd = 0.8 + level * 1.8;
+    brain.rotation.y = t * 0.7 * spd;
+    cube.rotation.x = t * 0.8 * spd;
+    cube.rotation.y = -t * 1.0 * spd;
     pulses.forEach(p => {
-      const s = 0.65 + Math.sin(t * 4.5 * spd - p.u * 6) * 0.55;
-      p.mesh.scale.setScalar(Math.max(0.35, s));
+      p.mesh.scale.setScalar(Math.max(0.4, 0.65 + Math.sin(t * 4.5 * spd - p.u * 6) * 0.55));
     });
   };
   return g;
 }
 
-// Map spread: 7 colorful floating milestone gems in an ascending arc
 function buildMapSculpture() {
-  const g = makeBase(0xd4af6a, 0.54);
-  const cols = [0x10b981, 0x38bdf8, 0xfb923c, 0x0ea5e9, 0xfbbf24, 0xf472b6, 0xd4af6a];
-  const gems = cols.map((c, i) => {
-    const m = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.065, 0),
-      new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.55, metalness: 0.6, roughness: 0.2 })
-    );
-    const a = ((i / 6) - 0.5) * Math.PI * 1.1;
-    m.position.set(Math.sin(a) * 0.42, 0.22 + i * 0.055, -Math.cos(a) * 0.22 + 0.14);
-    g.add(m);
-    return { mesh: m, baseY: m.position.y, idx: i };
-  });
+  const g = new THREE.Group();
+  const card = makeCard('7가지 SF 미래 기술', '페이지를 넘겨 체험하세요', '#162032', '#F6F2EB', '#D4AF6A', 420, 128);
+  card.position.set(0, 0.36, 0);
+  card.scale.setScalar(0.85);
+  g.add(card);
   g.userData.update = (t) => {
-    gems.forEach(d => {
-      d.mesh.rotation.y = t * 1.4 + d.idx;
-      d.mesh.position.y = d.baseY + Math.sin(t * 2.2 + d.idx * 0.7) * 0.03;
-    });
+    card.position.y = 0.36 + Math.sin(t * 2.0) * 0.03;
   };
   return g;
 }
@@ -411,8 +458,7 @@ export function createPopupForSpread(spread) {
   let g = null;
   if (spread.type === 'map') {
     g = buildMapSculpture();
-    g.position.set(1.48, 0.03, 1.24);
-    g.scale.setScalar(0.82);
+    g.position.set(1.48, 0.03, 1.18);
     return g;
   }
   switch (spread.popupId) {
@@ -426,6 +472,6 @@ export function createPopupForSpread(spread) {
     default: return null;
   }
   g.position.set(1.48, 0.03, -0.34);
-  g.scale.setScalar(0.84);
+  g.scale.setScalar(0.88);
   return g;
 }
