@@ -192,51 +192,89 @@ function buildIronman() {
 }
 
 // =========================================================================
-// 03. 허 (Her): [내 목소리] <-> 중앙 파동 [0.3초 응답] <-> [AI 감정·시각 공유]
+// 03. 허 (Her): 살아 움직이며 대화하는 3D 입체 팝업 시네마 (THREE.VideoTexture + 실제 음성!)
 // =========================================================================
 function buildHer() {
-  const g = makeStageBase(0xfb923c);
+  const g = makeStageBase(0xfb923c, 2.24, 1.06);
 
-  const lblL = makeCard('내 목소리', '이어폰 한 줄 대화', '#7C2D12', '#FFF7ED', '#FB923C', 320, 116);
-  lblL.position.set(-0.78, 0.62, 0.04);
-  lblL.scale.setScalar(0.82);
-  g.add(lblL);
+  // Create live HTML5 video element for THREE.VideoTexture
+  const video = document.createElement('video');
+  video.src = './assets/her_live.mp4?v=20261220v4';
+  video.crossOrigin = 'anonymous';
+  video.loop = true;
+  video.muted = true; // Autoplay-safe until user clicks sound button or screen
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.play().catch(() => {});
 
-  const lblR = makeCard('감정·시각 공유', '카메라로 함께 봄', '#162032', '#FFF7ED', '#FDE68A', 340, 116);
-  lblR.position.set(0.78, 0.62, 0.04);
-  lblR.scale.setScalar(0.82);
-  g.add(lblR);
+  const videoTex = new THREE.VideoTexture(video);
+  videoTex.colorSpace = THREE.SRGBColorSpace;
+  videoTex.minFilter = THREE.LinearFilter;
+  videoTex.magFilter = THREE.LinearFilter;
 
-  // Center luminous voice orb + 7 live equalizer bars
-  const orb = new THREE.Mesh(
-    new THREE.SphereGeometry(0.18, 28, 28),
-    new THREE.MeshStandardMaterial({ color: 0xfff7ed, emissive: 0xfb923c, emissiveIntensity: 0.75, roughness: 0.2 })
+  // Layered 3D Pop-up Paper Theater Backdrop Arch
+  const archBack = new THREE.Mesh(
+    new THREE.BoxGeometry(2.08, 1.24, 0.045),
+    new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.45, metalness: 0.25 })
   );
-  orb.position.set(0, 0.56, 0.05);
-  g.add(orb);
+  archBack.position.set(0, 0.67, -0.10);
+  archBack.castShadow = true;
+  g.add(archBack);
 
-  const lblC = makeCard('0.3초 초저지연', '실시간 멀티모달', '#B84A27', '#FFFFFF', '#FDE68A', 320, 108);
-  lblC.position.set(0, 0.96, 0.06);
-  lblC.scale.setScalar(0.78);
-  g.add(lblC);
+  // Antique Gold Foil Theater Bezel
+  const goldBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(1.96, 1.14, 0.055),
+    new THREE.MeshStandardMaterial({ color: 0xd4af6a, roughness: 0.25, metalness: 0.78 })
+  );
+  goldBezel.position.set(0, 0.67, -0.02);
+  goldBezel.castShadow = true;
+  g.add(goldBezel);
 
-  const bars = [];
-  for (let i = -3; i <= 3; i++) {
-    const b = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.025, 0.24, 6, 12),
-      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xfb923c : 0xfde68a, emissive: 0xea580c, emissiveIntensity: 0.5 })
+  // Live Moving Cinema Screen (16:9 inside 3D pop-up frame)
+  const screenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.88, 1.06),
+    new THREE.MeshBasicMaterial({ map: videoTex, toneMapped: false })
+  );
+  screenMesh.position.set(0, 0.67, 0.012);
+  screenMesh.name = 'her-live-screen';
+  g.add(screenMesh);
+
+  // Side glowing coral soundwave pillars pulsing beside the theater
+  const waveBars = [];
+  [-1.08, -1.01, 1.01, 1.08].forEach((x, idx) => {
+    const bar = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.024, 0.34, 6, 12),
+      new THREE.MeshStandardMaterial({
+        color: idx % 2 === 0 ? 0xfb923c : 0xfde68a,
+        emissive: 0xea580c,
+        emissiveIntensity: 0.75
+      })
     );
-    b.position.set(i * 0.14, 0.24, -0.14);
-    g.add(b);
-    bars.push({ mesh: b, i });
-  }
+    bar.position.set(x, 0.48, 0.08);
+    g.add(bar);
+    waveBars.push({ mesh: bar, idx });
+  });
+
+  // Top floating badge ("LIVE CINEMA · 클릭해 실제 대화 듣기")
+  const badge = makeCard('LIVE CINEMA · 사만다와 대화', '화면 클릭 또는 하단 버튼으로 음성 ON', '#B84A27', '#FFF7ED', '#FDE68A', 460, 108);
+  badge.position.set(0, 1.38, 0.05);
+  badge.scale.setScalar(0.84);
+  g.add(badge);
+
+  g.userData.video = video;
+  g.userData.screenMesh = screenMesh;
+  g.userData.dispose = () => {
+    try { video.pause(); video.src = ''; video.load(); } catch {}
+    videoTex.dispose();
+  };
 
   g.userData.update = (t, level) => {
-    const spd = 1.0 + level * 1.8;
-    orb.scale.setScalar(1 + Math.sin(t * 2.6 * spd) * 0.1);
-    bars.forEach(b => {
-      b.mesh.scale.y = 0.55 + Math.abs(Math.sin(t * 3.8 * spd + b.i * 0.7)) * 0.95;
+    const speaking = !video.muted && !video.paused;
+    const amp = speaking ? 1.35 : (0.5 + level * 0.6);
+    waveBars.forEach(b => {
+      b.mesh.scale.y = 0.45 + Math.abs(Math.sin(t * (speaking ? 6.5 : 2.8) + b.idx * 1.1)) * amp;
     });
+    badge.position.y = 1.38 + Math.sin(t * 2.0) * 0.02;
   };
   return g;
 }
